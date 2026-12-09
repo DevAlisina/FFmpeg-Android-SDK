@@ -219,7 +219,16 @@ build_zimg() {
 build_x264() {
  fetch x264; license x264
  x264flags=(); [[ "$ABI" != x86 ]] || x264flags+=(--disable-asm)
- ./configure --host="$host" --cross-prefix="$B/$host-" --sysroot="$TC/sysroot" --prefix="$P" --enable-static --enable-pic --disable-cli "${x264flags[@]}"
+ # x264 uses the cross prefix for binutils, including strings and strip.
+ local tools_dir="$S/x264-tools" tool
+ mkdir -p "$tools_dir"
+ for tool in ar ranlib nm strip strings objdump readelf; do
+  test -x "$B/llvm-$tool"
+  ln -sf "$B/llvm-$tool" "$tools_dir/$host-$tool"
+ done
+ ln -sf "$CC" "$tools_dir/$host-gcc"
+ ln -sf "$CXX" "$tools_dir/$host-g++"
+ env CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" STRIP="$STRIP" ./configure --host="$host" --cross-prefix="$tools_dir/$host-" --sysroot="$TC/sysroot" --prefix="$P" --enable-static --enable-pic --disable-cli "${x264flags[@]}"
  make -j"$JOBS"; make install
 }
 
@@ -272,6 +281,15 @@ register_stage dav1d build_dav1d
 register_stage aom build_aom
 register_stage vpx build_vpx
 register_stage srt build_srt
+# Disable background Git maintenance (including submodules) while archiving clones.
+# This affects only source acquisition, not installed dependency contents, so keep
+# the common build fingerprint stable and reuse earlier valid checkpoints.
+export GIT_CONFIG_COUNT=3
+export GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
+export GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
+export GIT_CONFIG_KEY_2=gc.autoDetach GIT_CONFIG_VALUE_2=false
+# An interrupted tar must never be reused as a completed source archive.
+find "$CACHE/sources" -maxdepth 1 -name "*.tmp" -delete
 run_stages
 
 # Keep dependency archives internal to the SDK shared objects.
