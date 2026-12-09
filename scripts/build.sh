@@ -78,6 +78,31 @@ PY
   rm -f x265-probe.c x265-probe.o x265-probe
  fi
 fi
+# GPU profile is available only with the extended dependencies on API 24.
+GPU=0
+if [[ "$API" == 24 && ${BUILD_EXTERNAL_DEPS:-1} == 1 && ${ENABLE_GPU:-1} == 1 ]]; then
+ GPU=1
+ # Host shader compiler must not be confused with the Android target library.
+ # Build a pinned host glslang if the caller has not supplied a compiler.
+ if [[ -z ${HOST_GLSLC:-} ]]; then
+  GLSLANG_SRC="$ROOT/work/deps/$API/$ABI/src/glslang"
+  # Checkpoint restore can skip the source checkout; extract its cached archive.
+  if [[ ! -f "$GLSLANG_SRC/CMakeLists.txt" ]]; then
+   glslang_key=$(printf '%s\n' https://github.com/KhronosGroup/glslang.git 15.4.0 | sha256sum | cut -d' ' -f1)
+   mkdir -p "$GLSLANG_SRC"
+   tar -xzf "$ROOT/work/deps/$API/$ABI/cache/sources/glslang-$glslang_key.tar.gz" -C "$GLSLANG_SRC"
+  fi
+  HOST_BUILD="$WORK/host-glslang"
+  cmake -S "$GLSLANG_SRC" -B "$HOST_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLSLANG_TESTS=OFF -DENABLE_GLSLANG_BINARIES=ON -DENABLE_OPT=OFF -DENABLE_HLSL=OFF -DENABLE_SPVREMAPPER=OFF -DBUILD_EXTERNAL=OFF -DENABLE_PCH=OFF
+  cmake --build "$HOST_BUILD" --target glslang-standalone -j "${JOBS:-$(nproc)}"
+  HOST_GLSLC="$HOST_BUILD/StandAlone/glslang"
+ fi
+ test -x "$HOST_GLSLC"
+ args+=(--glslc="$HOST_GLSLC")
+ while IFS= read -r line || [[ -n $line ]]; do [[ -z $line || $line == \#* ]] || args+=("$line"); done < "$ROOT/scripts/gpu.features"
+else
+ args+=(--disable-vulkan --disable-libplacebo)
+fi
 # Extra configure flags, one per line, no shell evaluation.
 if [[ -n ${FEATURES_FILE:-} ]]; then
  while IFS= read -r line || [[ -n $line ]]; do [[ -z $line || $line == \#* ]] || args+=("$line"); done < "$FEATURES_FILE"
@@ -94,6 +119,11 @@ fi
 if [[ ${BUILD_EXTERNAL_DEPS:-1} == 1 ]]; then
  for feature in LIBXML2 LIBLC3 LIBQRENCODE LIBVIDSTAB LZMA LIBGME LIBILBC; do
   grep -Eq "^#define CONFIG_${feature} 1$" config.h || { echo "Requested feature missing: $feature" >&2; exit 1; }
+ done
+fi
+if [[ "$GPU" == 1 ]]; then
+ for feature in VULKAN LIBPLACEBO SPIRV_COMPILER LIBPLACEBO_FILTER SCALE_VULKAN_FILTER OVERLAY_VULKAN_FILTER; do
+  grep -Eq "^#define CONFIG_${feature} 1$" config.h config_components.h || { echo "Requested GPU feature missing: $feature" >&2; exit 1; }
  done
 fi
 make -j"${JOBS:-$(nproc)}"

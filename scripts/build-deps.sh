@@ -310,6 +310,54 @@ build_ilbc() {
  test -f "$P/lib/libilbc.a"
 }
 
+# GPU dependencies are appended to the portable checkpoint chain, API 24 only.
+build_vulkan_headers() {
+ fetch vulkan_headers; license vulkan_headers
+ cmake_build . -DVULKAN_HEADERS_ENABLE_TESTS=OFF -DVULKAN_HEADERS_ENABLE_INSTALL=ON
+ test -f "$P/include/vulkan/vulkan.h"
+ test -f "$P/share/vulkan/registry/vk.xml"
+}
+
+build_spirv_headers() {
+ fetch spirv_headers; license spirv_headers
+ cmake_build . -DSPIRV_HEADERS_ENABLE_TESTS=OFF -DSPIRV_HEADERS_ENABLE_INSTALL=ON
+ test -f "$P/include/spirv/unified1/spirv.h"
+}
+
+build_glslang() {
+ fetch glslang; license glslang
+ # Target library for libplacebo's runtime GLSL compilation. No target executables,
+ # HLSL frontend or SPIRV-Tools optimizer needed. Host compiler is separate.
+ cmake_build . -DGLSLANG_ENABLE_INSTALL=ON -DGLSLANG_TESTS=OFF -DENABLE_GLSLANG_BINARIES=OFF -DENABLE_OPT=OFF -DENABLE_HLSL=OFF -DENABLE_SPVREMAPPER=OFF -DBUILD_EXTERNAL=OFF -DENABLE_PCH=OFF
+ test -f "$P/lib/libglslang.a"
+ test -f "$P/lib/libSPIRV.a"
+ test -f "$P/include/glslang/build_info.h"
+}
+
+build_placebo() {
+ fetch placebo; license placebo
+ # Use the same pinned Vulkan headers and registry in FFmpeg and libplacebo.
+ # Upstream prefers its bundled headers, so replace that checkout deliberately.
+ rm -rf 3rdparty/Vulkan-Headers
+ mkdir -p 3rdparty/Vulkan-Headers/include 3rdparty/Vulkan-Headers/registry
+ cp -R "$P/include/vulkan" "$P/include/vk_video" 3rdparty/Vulkan-Headers/include/
+ cp "$P/share/vulkan/registry/vk.xml" 3rdparty/Vulkan-Headers/registry/
+ # Force static glslang; no host Vulkan loader, no desktop graphics backends.
+ # FFmpeg passes vkGetInstanceProcAddr from its dynamically loaded Android loader.
+ meson_build -Dprefer_static=true -Dvulkan=enabled -Dvk-proc-addr=disabled -Dglslang=enabled -Dshaderc=disabled -Dopengl=disabled -Dgl-proc-addr=disabled -Dd3d11=disabled -Dlcms=disabled -Dlibdovi=disabled -Dunwind=disabled -Dxxhash=disabled -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false
+ test -f "$P/lib/libplacebo.a"
+ pkg-config --print-errors --static --exists 'libplacebo >= 7.351.0'
+ test "$(pkg-config --variable=pl_has_vulkan libplacebo)" = 1
+ test "$(pkg-config --variable=pl_has_glslang libplacebo)" = 1
+ # Ensure the static C++ archives are visible in the FFmpeg configure link probe.
+ # Meson may omit find_library dependencies from the generated .pc file.
+ # Explicitly append the required libraries in dependent-first order.
+ sed -i '/^Libs.private:/s/$/ -lglslang-default-resource-limits -lSPIRV -lglslang -lm/' "$P/lib/pkgconfig/libplacebo.pc"
+ if ! grep -q '^Libs.private:' "$P/lib/pkgconfig/libplacebo.pc"; then
+  printf '%s\n' 'Libs.private: -lglslang-default-resource-limits -lSPIRV -lglslang -lm' >> "$P/lib/pkgconfig/libplacebo.pc"
+ fi
+}
+
 register_stage openssl build_openssl
 register_stage ogg build_ogg
 register_stage opus build_opus
@@ -343,6 +391,12 @@ register_stage vidstab build_vidstab
 register_stage xz build_xz
 register_stage gme build_gme
 register_stage ilbc build_ilbc
+if [[ "$API" == 24 && ${ENABLE_GPU:-1} == 1 ]]; then
+ register_stage vulkan_headers build_vulkan_headers
+ register_stage spirv_headers build_spirv_headers
+ register_stage glslang build_glslang
+ register_stage placebo build_placebo
+fi
 # Disable background Git maintenance (including submodules) while archiving clones.
 # This affects only source acquisition, not installed dependency contents, so keep
 # the common build fingerprint stable and reuse earlier valid checkpoints.

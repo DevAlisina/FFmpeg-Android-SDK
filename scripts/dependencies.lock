@@ -25,3 +25,7 @@ vidstab https://github.com/georgmartius/vid.stab.git v1.1.1
 xz https://github.com/tukaani-project/xz.git v5.8.1
 gme https://github.com/libgme/game-music-emu.git 0.6.4
 ilbc https://github.com/TimothyGu/libilbc.git v3.0.4
+vulkan_headers https://github.com/KhronosGroup/Vulkan-Headers.git v1.4.321
+spirv_headers https://github.com/KhronosGroup/SPIRV-Headers.git vulkan-sdk-1.4.321.0
+glslang https://github.com/KhronosGroup/glslang.git 15.4.0
+placebo https://github.com/haasn/libplacebo.git v7.351.0

@@ -32,7 +32,7 @@ The CI caches the NDK, release source archives, and C/C++ compiler objects using
 
 ## Dependencies
 
-The default build requests the external codecs, TLS, SRT, subtitle rendering and image libraries listed in scripts/full.features. Dependencies are built as static PIC libraries and linked into the seven FFmpeg shared objects. The dependency prefix is cached per ABI/API and build recipe. Set BUILD_EXTERNAL_DEPS=0 to troubleshoot the upstream-only configuration locally; CI always builds the extended SDK. GPU backends and additional dependencies are tracked for subsequent integration. Source revisions and dependency notices are included in the SDK.
+The default build requests the external codecs, TLS, SRT, subtitle rendering and image libraries listed in scripts/full.features. Dependencies are built as static PIC libraries and linked into the seven FFmpeg shared objects. The dependency prefix is cached per ABI/API and build recipe. Set BUILD_EXTERNAL_DEPS=0 to troubleshoot the upstream-only configuration locally; CI always builds the extended SDK. The API 24 profile includes Vulkan and libplacebo; API 21 remains CPU/MediaCodec only. Source revisions and dependency notices are included in the SDK.
 
 ## Extended portable libraries
 
@@ -42,4 +42,12 @@ Upstream references: [FFmpeg configure](https://github.com/FFmpeg/FFmpeg/blob/ma
 
 ### Deferred compatibility work
 
-Vulkan (Android API 24+ loader, runtime device capability and modern headers/shader compiler), OpenCL (no portable public Android NDK loader), libplacebo, JPEG XL, SVT-AV1, VMAF, Rubber Band, libssh, librist, Theora, and other portable optional integrations require separate dependency and ABI validation. Desktop-only capture/audio drivers and vendor-specific PC accelerators are not targeted. No claim is made that all portable libraries have been integrated or that device runtime tests have passed.
+OpenCL (no portable public Android NDK loader), libplacebo, JPEG XL, SVT-AV1, VMAF, Rubber Band, libssh, librist, Theora, and other portable optional integrations require separate dependency and ABI validation. Desktop-only capture/audio drivers and vendor-specific PC accelerators are not targeted. No claim is made that all portable libraries have been integrated or that device runtime tests have passed.
+
+## GPU profile (API 24)
+
+API 24 builds Vulkan and libplacebo by default; API 21 retains the portable profile. Set `ENABLE_GPU=0` for an API 24 CPU/MediaCodec-only local build. No Vulkan loader is bundled: FFmpeg dynamically opens Android's system loader and supplies its function pointers to libplacebo. The GPU profile uses Vulkan-Headers 1.4.321, SPIRV-Headers 1.4.321.0, glslang 15.4.0 and libplacebo 7.351.0, with static PIC target dependencies. The host glslang executable compiles FFmpeg's embedded shaders; the target glslang library compiles libplacebo shaders at runtime. The host compiler can be supplied via `HOST_GLSLC` (absolute executable path).
+
+Android API 24 is the loader minimum, not a guarantee of suitable hardware. FFmpeg 9.1 requests Vulkan 1.3 at instance creation, libplacebo requires Vulkan 1.2 or later, and individual shaders/filters and Vulkan Video require additional features/extensions. Applications must probe device initialization and fall back to CPU/MediaCodec if unavailable. The AAR manifest does not require Vulkan hardware. No OpenCL or CLI tools are enabled.
+
+References: [Android NDK native APIs](https://developer.android.com/ndk/guides/stable_apis), [FFmpeg 9.1 configure](https://github.com/FFmpeg/FFmpeg/blob/n9.1/configure), [libplacebo 7.351.0](https://github.com/haasn/libplacebo/tree/v7.351.0), [glslang 15.4.0](https://github.com/KhronosGroup/glslang/tree/15.4.0).

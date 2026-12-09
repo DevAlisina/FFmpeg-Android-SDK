@@ -67,6 +67,12 @@ jobs:
           test -x "$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
           grep Pkg.Revision "$ndk_dir/source.properties"
           echo "ANDROID_NDK_HOME=$ndk_dir" >> "$GITHUB_ENV"
+      - name: Restore host GLSL compiler
+        if: matrix.api == 24
+        uses: actions/cache@v4
+        with:
+          path: work/${{ env.FFMPEG_VERSION }}/${{ matrix.api }}/${{ matrix.abi }}/host-glslang
+          key: host-glslang-15.4.0-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-v1
       - name: Build and validate
         env:
           USE_CCACHE: '1'
