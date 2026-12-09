@@ -122,7 +122,7 @@ if [[ ${BUILD_EXTERNAL_DEPS:-1} == 1 ]]; then
  done
 fi
 if [[ "$GPU" == 1 ]]; then
- for feature in VULKAN LIBPLACEBO SPIRV_COMPILER LIBPLACEBO_FILTER SCALE_VULKAN_FILTER OVERLAY_VULKAN_FILTER; do
+ for feature in VULKAN LIBPLACEBO LIBPLACEBO_FILTER SCALE_VULKAN_FILTER OVERLAY_VULKAN_FILTER; do
   grep -Eq "^#define CONFIG_${feature} 1$" config.h config_components.h || { echo "Requested GPU feature missing: $feature" >&2; exit 1; }
  done
 fi

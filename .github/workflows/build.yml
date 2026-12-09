@@ -88,6 +88,7 @@ jobs:
           path: |
             work/${{ env.FFMPEG_VERSION }}/${{ matrix.api }}/${{ matrix.abi }}/build/ffbuild/config.log
             work/deps/${{ matrix.api }}/${{ matrix.abi }}/src/**/config.log
+            work/deps/${{ matrix.api }}/${{ matrix.abi }}/src/**/meson-logs/meson-log.txt
             work/deps/${{ matrix.api }}/${{ matrix.abi }}/prefix/lib/pkgconfig/*.pc
           if-no-files-found: ignore
       - name: Save dependency checkpoints and sources

@@ -342,9 +342,30 @@ build_placebo() {
  mkdir -p 3rdparty/Vulkan-Headers/include 3rdparty/Vulkan-Headers/registry
  cp -R "$P/include/vulkan" "$P/include/vk_video" 3rdparty/Vulkan-Headers/include/
  cp "$P/share/vulkan/registry/vk.xml" 3rdparty/Vulkan-Headers/registry/
+ # Meson find_library does not reliably search cross-file -L link arguments.
+ # Pass the target prefix directly to every glslang archive lookup. The
+ # upstream glslang 15.x recipe already succeeded; do not invalidate it.
+ python3 - "$P/lib" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path("src/glsl/meson.build")
+s = p.read_text()
+s, count = re.subn(r"cxx\.find_library\(('[^']+'),", lambda m: "cxx.find_library(" + m[1] + ", dirs: [" + repr(sys.argv[1]) + "],", s)
+if count != 9:
+    raise SystemExit(f"Unexpected libplacebo glslang lookup count: {count}")
+s = s.replace("'glslang-default-resource-limits', dirs: [" + repr(sys.argv[1]) + "], required: false", "'glslang-default-resource-limits', dirs: [" + repr(sys.argv[1]) + "], static: true, required: true")
+p.write_text(s)
+PY
+ for archive in libSPIRV.a libglslang.a libglslang-default-resource-limits.a; do
+  test -f "$P/lib/$archive"
+ done
  # Force static glslang; no host Vulkan loader, no desktop graphics backends.
  # FFmpeg passes vkGetInstanceProcAddr from its dynamically loaded Android loader.
- meson_build -Dprefer_static=true -Dvulkan=enabled -Dvk-proc-addr=disabled -Dglslang=enabled -Dshaderc=disabled -Dopengl=disabled -Dgl-proc-addr=disabled -Dd3d11=disabled -Dlcms=disabled -Dlibdovi=disabled -Dunwind=disabled -Dxxhash=disabled -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false
+ meson setup _android --cross-file "$S/android.ini" --prefix "$P" --libdir lib --default-library static -Dbuildtype=release -Db_staticpic=true -Dprefer_static=true -Dvulkan=enabled -Dvk-proc-addr=disabled -Dglslang=enabled -Dshaderc=disabled -Dopengl=disabled -Dgl-proc-addr=disabled -Dd3d11=disabled -Dlcms=disabled -Dlibdovi=disabled -Dunwind=disabled -Dxxhash=disabled -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false || {
+  [[ ! -f _android/meson-logs/meson-log.txt ]] || tail -n 180 _android/meson-logs/meson-log.txt >&2
+  return 1
+ }
+ meson compile -C _android -j "$JOBS"
+ meson install -C _android
  test -f "$P/lib/libplacebo.a"
  pkg-config --print-errors --static --exists 'libplacebo >= 7.351.0'
  test "$(pkg-config --variable=pl_has_vulkan libplacebo)" = 1
@@ -356,6 +377,13 @@ build_placebo() {
  if ! grep -q '^Libs.private:' "$P/lib/pkgconfig/libplacebo.pc"; then
   printf '%s\n' 'Libs.private: -lglslang-default-resource-limits -lSPIRV -lglslang -lm' >> "$P/lib/pkgconfig/libplacebo.pc"
  fi
+ # A real target link probe catches missing C++/SPIRV dependencies before
+ # saving this checkpoint or starting FFmpeg's generic configure probes.
+ read -r -a pl_cflags <<< "$(pkg-config --static --cflags libplacebo)"
+ read -r -a pl_libs <<< "$(pkg-config --static --libs libplacebo)"
+ printf '%s\n' '#include <libplacebo/vulkan.h>' 'int main(void) { return pl_vulkan_create(0, 0) == 0; }' > _android/placebo-probe.c
+ "$CC" "${pl_cflags[@]}" -c _android/placebo-probe.c -o _android/placebo-probe.o
+ "$CXX" _android/placebo-probe.o "${pl_libs[@]}" -lm -o _android/placebo-probe
 }
 
 register_stage openssl build_openssl
