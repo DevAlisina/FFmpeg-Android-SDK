@@ -40,17 +40,19 @@ jobs:
           path: work/${{ env.FFMPEG_VERSION }}/${{ matrix.api }}/${{ matrix.abi }}/source.tar.xz
           key: source-${{ env.FFMPEG_VERSION }}-${{ env.FFMPEG_SHA256 }}-${{ matrix.api }}-${{ matrix.abi }}-v1
       - name: Restore compiler cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ccache
-          key: ccache-r28c-${{ matrix.abi }}-${{ matrix.api }}-${{ env.FFMPEG_VERSION }}-${{ hashFiles('scripts/build.sh') }}-${{ github.run_id }}
+          key: ccache-r28c-${{ matrix.abi }}-${{ matrix.api }}-${{ env.FFMPEG_VERSION }}-${{ hashFiles('scripts/build.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ccache-r28c-${{ matrix.abi }}-${{ matrix.api }}-${{ env.FFMPEG_VERSION }}-
-      - name: Restore dependency prefix
-        uses: actions/cache@v4
+      - name: Restore dependency checkpoints and sources
+        uses: actions/cache/restore@v4
         with:
-          path: work/deps/${{ matrix.api }}/${{ matrix.abi }}/prefix
-          key: deps-r28c-${{ matrix.api }}-${{ matrix.abi }}-${{ hashFiles('scripts/build-deps.sh', 'scripts/dependencies.lock') }}
+          path: work/deps/${{ matrix.api }}/${{ matrix.abi }}/cache
+          key: deps-checkpoints-v1-r28c-${{ matrix.api }}-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            deps-checkpoints-v1-r28c-${{ matrix.api }}-${{ matrix.abi }}-
       - name: Install tools
         run: |
           sudo apt-get update
@@ -72,6 +74,18 @@ jobs:
           CCACHE_BASEDIR: ${{ github.workspace }}
           CCACHE_COMPILERCHECK: content
         run: bash scripts/build.sh '${{ matrix.abi }}' '${{ matrix.api }}'
+      - name: Save dependency checkpoints and sources
+        if: ${{ always() && !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: work/deps/${{ matrix.api }}/${{ matrix.abi }}/cache
+          key: deps-checkpoints-v1-r28c-${{ matrix.api }}-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save compiler cache
+        if: ${{ always() && !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-r28c-${{ matrix.abi }}-${{ matrix.api }}-${{ env.FFMPEG_VERSION }}-${{ hashFiles('scripts/build.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Compiler cache statistics
         if: always()
         run: ccache -s

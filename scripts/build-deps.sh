@@ -13,12 +13,13 @@ esac
 NDK=${ANDROID_NDK_HOME:?}; TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"; B="$TC/bin"
 P="$ROOT/work/deps/$API/$ABI/prefix"; S="$ROOT/work/deps/$API/$ABI/src"
 JOBS=${JOBS:-$(nproc)}
+CACHE="$ROOT/work/deps/$API/$ABI/cache"
+mkdir -p "$CACHE/sources" "$CACHE/checkpoints"
 mkdir -p "$P/lib/pkgconfig" "$P/share/licenses" "$S"
 export PATH="$B:$PATH" CC="$B/$triple$API-clang" CXX="$B/$triple$API-clang++" AR="$B/llvm-ar" RANLIB="$B/llvm-ranlib" NM="$B/llvm-nm" STRIP="$B/llvm-strip"
 export CFLAGS="-O3 -fPIC" CXXFLAGS="-O3 -fPIC" CPPFLAGS="-I$P/include" LDFLAGS="-L$P/lib -Wl,-z,max-page-size=16384"
 export PKG_CONFIG_LIBDIR="$P/lib/pkgconfig:$P/share/pkgconfig" PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR=
 export ANDROID_NDK_ROOT="$NDK"
-if [[ -f "$P/.complete" ]] && cmp -s "$P/.complete" "$ROOT/scripts/dependencies.lock"; then exit 0; fi
 rm -rf "$P"; mkdir -p "$P/lib/pkgconfig" "$P/share/licenses"
 # Android supplies zlib in its public NDK sysroot, but not necessarily a .pc file.
 # FreeType exposes zlib in Requires.private, so static consumers need this metadata.
@@ -36,7 +37,17 @@ EOF
 source_repo() {
  local name=$1 url=$2 ref=$3
  rm -rf "$S/$name"
- git clone --quiet --depth 1 --branch "$ref" --recurse-submodules --shallow-submodules "$url" "$S/$name"
+ local key archive
+ key=$(printf "%s\n" "$url" "$ref" | sha256sum | cut -d" " -f1)
+ archive="$CACHE/sources/$name-$key.tar.gz"
+ if [[ -s "$archive" ]]; then
+  mkdir -p "$S/$name"
+  tar -xzf "$archive" -C "$S/$name"
+ else
+  git clone --quiet --depth 1 --branch "$ref" --recurse-submodules --shallow-submodules "$url" "$S/$name"
+  tar -czf "$archive.tmp" -C "$S/$name" .
+  mv "$archive.tmp" "$archive"
+ fi
  cd "$S/$name"
  printf '%s %s %s\n' "$name" "$ref" "$(git rev-parse HEAD)" >> "$P/source-revisions.txt"
 }
@@ -45,9 +56,14 @@ fetch() {
  read -r _ url ref < <(awk -v n="$name" '$1==n {print; exit}' "$ROOT/scripts/dependencies.lock")
  if [[ "$url" == *.tar.gz ]]; then
   rm -rf "$S/$name"; mkdir -p "$S/$name"
-  curl --fail --location --retry 3 "$url" -o "$S/$name.tar.gz"
-  printf "%s  %s\n" "$ref" "$S/$name.tar.gz" | sha256sum -c -
-  tar -xzf "$S/$name.tar.gz" --strip-components=1 -C "$S/$name"
+  local archive="$CACHE/sources/$name-$ref.tar.gz"
+  if [[ ! -s "$archive" ]]; then
+   curl --fail --location --retry 3 "$url" -o "$archive.tmp"
+   printf "%s  %s\n" "$ref" "$archive.tmp" | sha256sum -c -
+   mv "$archive.tmp" "$archive"
+  fi
+  printf "%s  %s\n" "$ref" "$archive" | sha256sum -c -
+  tar -xzf "$archive" --strip-components=1 -C "$S/$name"
   cd "$S/$name"
   printf "%s %s %s\n" "$name" "$url" "$ref" >> "$P/source-revisions.txt"
  else
@@ -96,48 +112,168 @@ meson_build() {
  meson setup _android --cross-file "$S/android.ini" --prefix "$P" --libdir lib --default-library static -Dbuildtype=release -Db_staticpic=true "$@"
  meson compile -C _android -j "$JOBS"; meson install -C _android
 }
-fetch openssl; license openssl
-# OpenSSL detects the API through its Android target configuration.
-env CC=clang CXX=clang++ ./Configure "$ssl" -D__ANDROID_API__="$API" no-shared no-tests no-apps --prefix="$P" --libdir=lib
-make -j"$JOBS"; make install_sw
-fetch ogg; license ogg; cmake_build . -DBUILD_TESTING=OFF
-fetch opus; license opus; cmake_build . -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
-fetch vorbis; license vorbis
-# FindOgg uses these cache variables; point directly at the target install.
-test -f "$P/lib/libogg.a"
-test -f "$P/include/ogg/ogg.h"
-cmake_build . -DBUILD_TESTING=OFF -DOGG_LIBRARY="$P/lib/libogg.a" -DOGG_INCLUDE_DIR="$P/include"
-fetch lame; license lame; auto_build --disable-frontend --disable-decoder
-fetch speex; license speex; auto_build --disable-binaries
-fetch soxr; license soxr; cmake_build . -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OPENMP=OFF
-fetch freetype; license freetype; cmake_build . -DFT_DISABLE_HARFBUZZ=TRUE -DFT_DISABLE_BZIP2=TRUE -DFT_DISABLE_BROTLI=TRUE -DFT_DISABLE_PNG=TRUE -DFT_DISABLE_ZLIB=FALSE
-fetch fribidi; license fribidi; meson_build -Ddocs=false -Dtests=false -Dbin=false
-test -f "$P/lib/libfreetype.a"
-test -f "$P/lib/pkgconfig/freetype2.pc"
-pkg-config --print-errors --static --cflags --libs freetype2
-fetch harfbuzz; license harfbuzz; meson_build -Dtests=disabled -Ddocs=disabled -Dutilities=disabled -Dglib=disabled -Dgobject=disabled -Dicu=disabled -Dfreetype=enabled
-fetch libass; license libass; auto_build --disable-fontconfig
-fetch webp; license webp; cmake_build . -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF
-fetch openjpeg; license openjpeg; cmake_build . -DBUILD_CODEC=OFF -DBUILD_TESTING=OFF
-fetch zimg; license zimg; auto_build
-fetch x264; license x264
-x264flags=(); [[ "$ABI" != x86 ]] || x264flags+=(--disable-asm)
-./configure --host="$host" --cross-prefix="$B/$host-" --sysroot="$TC/sysroot" --prefix="$P" --enable-static --enable-pic --disable-cli "${x264flags[@]}"
-make -j"$JOBS"; make install
-fetch x265; license x265
-cmake_build source -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_ASSEMBLY=OFF
-fetch dav1d; license dav1d
-davflags=(); [[ "$ABI" != x86 ]] || davflags+=(-Denable_asm=false)
-meson_build -Denable_tools=false -Denable_tests=false "${davflags[@]}"
-fetch aom; license aom
-aomcpu=$cpu; [[ "$ABI" != x86 ]] || aomcpu=generic
-cmake_build . -DAOM_TARGET_CPU="$aomcpu" -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_TOOLS=OFF -DENABLE_DOCS=OFF
-fetch vpx; license vpx
-# Use the NDK Clang explicitly; avoid legacy GCC toolchain discovery.
-vpxflags=(); [[ "$ABI" != x86 ]] || vpxflags+=(--disable-asm)
-./configure --target=generic-gnu --prefix="$P" --enable-pic --disable-shared --enable-static --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-webm-io --disable-libyuv "${vpxflags[@]}"
-make -j"$JOBS"; make install
-fetch srt; license srt; cmake_build . -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DENABLE_APPS=OFF -DENABLE_TESTING=OFF -DUSE_OPENSSL_PC=ON -DOPENSSL_ROOT_DIR="$P" -DOPENSSL_USE_STATIC_LIBS=TRUE
+# Cache successful cumulative prefixes, keyed by the exact recipe and all prior
+# recipes. Later failures never mark a partially installed dependency complete.
+# The common setup is hashed separately so changing only a later recipe keeps
+# all earlier checkpoints valid. Restore only the longest matching prefix.
+chain=$( { sed '/^# BEGIN DEPENDENCY RECIPES$/,$d' "$ROOT/scripts/build-deps.sh"; cat "$NDK/source.properties"; printf '%s\n' "$ABI" "$API" "$P" "$TC"; } | sha256sum | cut -d' ' -f1)
+names=(); keys=(); checkpoint_index=-1
+register_stage() {
+ local name=$1 recipe=$2 entry
+ entry=$(awk -v n="$name" '$1==n {print; exit}' "$ROOT/scripts/dependencies.lock")
+ [[ -n "$entry" ]]
+ chain=$( { printf '%s\n' "$chain" "$entry"; declare -f "$recipe"; } | sha256sum | cut -d' ' -f1)
+ names+=("$name"); keys+=("$chain")
+}
+run_stages() {
+ local i name archive
+ for ((i=${#names[@]}-1; i>=0; i--)); do
+  archive="$CACHE/checkpoints/${names[i]}-${keys[i]}.tar.gz"
+  if [[ -s "$archive" ]]; then
+   rm -rf "$P"; mkdir -p "$P"
+   if tar -xzf "$archive" -C "$P"; then
+    checkpoint_index=$i; echo "Restored dependency checkpoint: ${names[i]}"; break
+   fi
+   rm -f "$archive"; rm -rf "$P"; mkdir -p "$P"
+   # A corrupted checkpoint must not leave a partial prefix.
+   return 1
+  fi
+ done
+ for ((i=checkpoint_index+1; i<${#names[@]}; i++)); do
+  name=${names[i]}; archive="$CACHE/checkpoints/$name-${keys[i]}.tar.gz"
+  echo "Building dependency: $name"
+  "build_$name"
+  tar -czf "$archive.tmp" -C "$P" .
+  mv "$archive.tmp" "$archive"
+  find "$CACHE/checkpoints" -maxdepth 1 -name "$name-*.tar.gz" ! -name "$(basename "$archive")" -delete
+  echo "Saved dependency checkpoint: $name"
+ done
+}
+# BEGIN DEPENDENCY RECIPES
+build_openssl() {
+ fetch openssl; license openssl
+ # OpenSSL detects the API through its Android target configuration.
+ env CC=clang CXX=clang++ ./Configure "$ssl" -D__ANDROID_API__="$API" no-shared no-tests no-apps --prefix="$P" --libdir=lib
+ make -j"$JOBS"; make install_sw
+}
+
+build_ogg() {
+ fetch ogg; license ogg; cmake_build . -DBUILD_TESTING=OFF
+}
+
+build_opus() {
+ fetch opus; license opus; cmake_build . -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
+}
+
+build_vorbis() {
+ fetch vorbis; license vorbis
+ # FindOgg uses these cache variables; point directly at the target install.
+ test -f "$P/lib/libogg.a"
+ test -f "$P/include/ogg/ogg.h"
+ cmake_build . -DBUILD_TESTING=OFF -DOGG_LIBRARY="$P/lib/libogg.a" -DOGG_INCLUDE_DIR="$P/include"
+}
+
+build_lame() {
+ fetch lame; license lame; auto_build --disable-frontend --disable-decoder
+}
+
+build_speex() {
+ fetch speex; license speex; auto_build --disable-binaries
+}
+
+build_soxr() {
+ fetch soxr; license soxr; cmake_build . -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OPENMP=OFF
+}
+
+build_freetype() {
+ fetch freetype; license freetype; cmake_build . -DFT_DISABLE_HARFBUZZ=TRUE -DFT_DISABLE_BZIP2=TRUE -DFT_DISABLE_BROTLI=TRUE -DFT_DISABLE_PNG=TRUE -DFT_DISABLE_ZLIB=FALSE
+}
+
+build_fribidi() {
+ fetch fribidi; license fribidi; meson_build -Ddocs=false -Dtests=false -Dbin=false
+ test -f "$P/lib/libfreetype.a"
+ test -f "$P/lib/pkgconfig/freetype2.pc"
+ pkg-config --print-errors --static --cflags --libs freetype2
+}
+
+build_harfbuzz() {
+ fetch harfbuzz; license harfbuzz; meson_build -Dtests=disabled -Ddocs=disabled -Dutilities=disabled -Dglib=disabled -Dgobject=disabled -Dicu=disabled -Dfreetype=enabled
+}
+
+build_libass() {
+ fetch libass; license libass; auto_build --disable-fontconfig --disable-require-system-font-provider
+}
+
+build_webp() {
+ fetch webp; license webp; cmake_build . -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF
+}
+
+build_openjpeg() {
+ fetch openjpeg; license openjpeg; cmake_build . -DBUILD_CODEC=OFF -DBUILD_TESTING=OFF
+}
+
+build_zimg() {
+ fetch zimg; license zimg; auto_build
+}
+
+build_x264() {
+ fetch x264; license x264
+ x264flags=(); [[ "$ABI" != x86 ]] || x264flags+=(--disable-asm)
+ ./configure --host="$host" --cross-prefix="$B/$host-" --sysroot="$TC/sysroot" --prefix="$P" --enable-static --enable-pic --disable-cli "${x264flags[@]}"
+ make -j"$JOBS"; make install
+}
+
+build_x265() {
+ fetch x265; license x265
+ cmake_build source -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_ASSEMBLY=OFF
+}
+
+build_dav1d() {
+ fetch dav1d; license dav1d
+ davflags=(); [[ "$ABI" != x86 ]] || davflags+=(-Denable_asm=false)
+ meson_build -Denable_tools=false -Denable_tests=false "${davflags[@]}"
+}
+
+build_aom() {
+ fetch aom; license aom
+ aomcpu=$cpu; [[ "$ABI" != x86 ]] || aomcpu=generic
+ cmake_build . -DAOM_TARGET_CPU="$aomcpu" -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_TOOLS=OFF -DENABLE_DOCS=OFF
+}
+
+build_vpx() {
+ fetch vpx; license vpx
+ # Use the NDK Clang explicitly; avoid legacy GCC toolchain discovery.
+ vpxflags=(); [[ "$ABI" != x86 ]] || vpxflags+=(--disable-asm)
+ ./configure --target=generic-gnu --prefix="$P" --enable-pic --disable-shared --enable-static --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-webm-io --disable-libyuv "${vpxflags[@]}"
+ make -j"$JOBS"; make install
+}
+
+build_srt() {
+ fetch srt; license srt; cmake_build . -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DENABLE_APPS=OFF -DENABLE_TESTING=OFF -DUSE_OPENSSL_PC=ON -DOPENSSL_ROOT_DIR="$P" -DOPENSSL_USE_STATIC_LIBS=TRUE
+}
+
+register_stage openssl build_openssl
+register_stage ogg build_ogg
+register_stage opus build_opus
+register_stage vorbis build_vorbis
+register_stage lame build_lame
+register_stage speex build_speex
+register_stage soxr build_soxr
+register_stage freetype build_freetype
+register_stage fribidi build_fribidi
+register_stage harfbuzz build_harfbuzz
+register_stage libass build_libass
+register_stage webp build_webp
+register_stage openjpeg build_openjpeg
+register_stage zimg build_zimg
+register_stage x264 build_x264
+register_stage x265 build_x265
+register_stage dav1d build_dav1d
+register_stage aom build_aom
+register_stage vpx build_vpx
+register_stage srt build_srt
+run_stages
+
 # Keep dependency archives internal to the SDK shared objects.
 if find "$P/lib" -maxdepth 1 -name '*.so*' | grep -q .; then echo "Unexpected shared dependency" >&2; exit 1; fi
 cp "$ROOT/scripts/dependencies.lock" "$P/.complete"
