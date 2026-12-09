@@ -33,8 +33,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y nasm pkg-config make curl xz-utils cmake ninja-build
-          sdkmanager 'ndk;28.2.13676358'
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          sudo apt-get install -y unzip
+          ndk_dir="$RUNNER_TEMP/android-ndk-r28c"
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/android-ndk-r28c-linux.zip -o "$RUNNER_TEMP/ndk.zip"
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          test -x "$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          grep Pkg.Revision "$ndk_dir/source.properties"
+          echo "ANDROID_NDK_HOME=$ndk_dir" >> "$GITHUB_ENV"
       - name: Build and validate
         run: bash scripts/build.sh '${{ matrix.abi }}' '${{ matrix.api }}'
       - name: Link smoke test
