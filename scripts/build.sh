@@ -18,7 +18,10 @@ TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"; B="$TC/bin"
 WORK="$ROOT/work/$VERSION/$API/$ABI"; OUT="$ROOT/dist/api$API/$ABI"; mkdir -p "$WORK"; rm -rf "$OUT"; mkdir -p "$OUT"
 SRC="$WORK/ffmpeg-$VERSION"
 if [[ ! -f "$SRC/configure" ]]; then
- curl --fail --location --retry 3 "https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz" -o "$WORK/source.tar.xz"
+ if [[ ! -s "$WORK/source.tar.xz" ]]; then
+  curl --fail --location --retry 3 "https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz" -o "$WORK/source.tar.xz.tmp"
+  mv "$WORK/source.tar.xz.tmp" "$WORK/source.tar.xz"
+ fi
  if [[ -n ${FFMPEG_SHA256:-} ]]; then echo "$FFMPEG_SHA256  $WORK/source.tar.xz" | sha256sum -c -; fi
  tar -xJf "$WORK/source.tar.xz" -C "$WORK"
 fi
@@ -29,6 +32,9 @@ export PKG_CONFIG_LIBDIR=/nonexistent PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR="$
 args=(--prefix="$OUT" --target-os=android --arch="$arch" --cpu="$cpu" --enable-cross-compile
  --cc="$B/$triple$API-clang" --cxx="$B/$triple$API-clang++" --ar="$B/llvm-ar" --ranlib="$B/llvm-ranlib" --nm="$B/llvm-nm" --strip="$B/llvm-strip" --ld="$B/$triple$API-clang" --sysroot="$TC/sysroot"
  --enable-shared --disable-static --disable-programs --disable-doc --disable-debug --enable-pic --disable-autodetect --enable-network --enable-jni --enable-mediacodec --enable-zlib --extra-ldflags=-Wl,-z,max-page-size=16384)
+# 32-bit x86 assembly can emit absolute relocations rejected by Android LLD.
+# Keep C implementations and inline assembly; disable external NASM only on x86.
+if [[ $ABI == x86 ]]; then args+=(--disable-x86asm); fi
 if [[ $API == 21 ]]; then args+=(--disable-indev=android_camera); else args+=(--enable-indev=android_camera); fi
 # Optional dependency prefix must contain target-built static PIC libraries.
 if [[ -n ${DEPS_PREFIX:-} ]]; then
@@ -38,6 +44,10 @@ fi
 # Extra configure flags, one per line, no shell evaluation.
 if [[ -n ${FEATURES_FILE:-} ]]; then
  while IFS= read -r line || [[ -n $line ]]; do [[ -z $line || $line == \#* ]] || args+=("$line"); done < "$FEATURES_FILE"
+fi
+if [[ ${USE_CCACHE:-0} == 1 ]]; then
+ command -v ccache >/dev/null
+ args+=(--cc="ccache $B/$triple$API-clang" --cxx="ccache $B/$triple$API-clang++")
 fi
 "$SRC/configure" "${args[@]}"
 make -j"${JOBS:-$(nproc)}"

@@ -29,19 +29,47 @@ jobs:
       FFMPEG_SHA256: ${{ inputs.ffmpeg_sha256 || '' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Restore NDK cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/android-ndk-r28c
+          key: ndk-${{ runner.os }}-${{ runner.arch }}-r28c-v1
+      - name: Restore source archive
+        uses: actions/cache@v4
+        with:
+          path: work/${{ env.FFMPEG_VERSION }}/${{ matrix.api }}/${{ matrix.abi }}/source.tar.xz
+          key: source-${{ env.FFMPEG_VERSION }}-${{ env.FFMPEG_SHA256 }}-${{ matrix.api }}-${{ matrix.abi }}-v1
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-r28c-${{ matrix.abi }}-${{ matrix.api }}-${{ env.FFMPEG_VERSION }}-${{ hashFiles('scripts/build.sh') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-r28c-${{ matrix.abi }}-${{ matrix.api }}-${{ env.FFMPEG_VERSION }}-
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm pkg-config make curl xz-utils cmake ninja-build
+          sudo apt-get install -y nasm pkg-config make curl xz-utils cmake ninja-build ccache
           sudo apt-get install -y unzip
           ndk_dir="$RUNNER_TEMP/android-ndk-r28c"
-          curl --fail --location --retry 3 https://dl.google.com/android/repository/android-ndk-r28c-linux.zip -o "$RUNNER_TEMP/ndk.zip"
-          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          if [[ ! -x "$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]]; then
+            curl --fail --location --retry 3 https://dl.google.com/android/repository/android-ndk-r28c-linux.zip -o "$RUNNER_TEMP/ndk.zip"
+            unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+            rm "$RUNNER_TEMP/ndk.zip"
+          fi
           test -x "$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
           grep Pkg.Revision "$ndk_dir/source.properties"
           echo "ANDROID_NDK_HOME=$ndk_dir" >> "$GITHUB_ENV"
       - name: Build and validate
+        env:
+          USE_CCACHE: '1'
+          CCACHE_MAXSIZE: 300M
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_COMPILERCHECK: content
         run: bash scripts/build.sh '${{ matrix.abi }}' '${{ matrix.api }}'
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache -s
       - name: Link smoke test
         run: |
           cmake -S tests -B work/smoke -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-${{ matrix.api }} -DFFmpeg_DIR="$PWD/dist/api${{ matrix.api }}/${{ matrix.abi }}/lib/cmake/FFmpeg"

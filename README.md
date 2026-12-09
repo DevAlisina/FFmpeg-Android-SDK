@@ -28,6 +28,8 @@ Set FFmpeg_DIR to the SDK's lib/cmake/FFmpeg directory and package the shared li
 
 GitHub Actions builds eight ABI/API combinations, validates ELF metadata and links a consumer smoke library. Each build uploads a native SDK archive; a second job assembles an AAR per API profile.
 
+The CI caches the NDK, release source archives, and C/C++ compiler objects using ccache, isolated by ABI and API. On 32-bit x86, external NASM optimizations are disabled to avoid non-PIC relocations; x86_64 and ARM retain their existing optimizations.
+
 ## Dependencies
 
 The baseline enables built-in codecs, formats, filters, network support and zlib. Use DEPS_PREFIX and FEATURES_FILE to add target-built external libraries and configure flags. External TLS, subtitle rendering and codec dependencies are not bundled yet. Include applicable license notices and corresponding source when distributing binaries.
