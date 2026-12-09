@@ -90,6 +90,12 @@ fi
  [[ ! -f ffbuild/config.log ]] || tail -n 160 ffbuild/config.log >&2
  exit 1
 }
+# Fail if a requested optional library was silently disabled by configure.
+if [[ ${BUILD_EXTERNAL_DEPS:-1} == 1 ]]; then
+ for feature in LIBXML2 LIBLC3 LIBQRENCODE LIBVIDSTAB LZMA LIBGME LIBILBC; do
+  grep -Eq "^#define CONFIG_${feature} 1$" config.h || { echo "Requested feature missing: $feature" >&2; exit 1; }
+ done
+fi
 make -j"${JOBS:-$(nproc)}"
 make install
 mkdir -p "$OUT/licenses" "$OUT/build-info"

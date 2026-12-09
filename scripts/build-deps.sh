@@ -265,6 +265,51 @@ build_srt() {
  fetch srt; license srt; cmake_build . -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DENABLE_APPS=OFF -DENABLE_TESTING=OFF -DUSE_OPENSSL_PC=ON -DOPENSSL_ROOT_DIR="$P" -DOPENSSL_USE_STATIC_LIBS=TRUE
 }
 
+build_xml2() {
+ fetch xml2; license xml2
+ cmake_build . -DLIBXML2_WITH_PROGRAMS=OFF -DLIBXML2_WITH_TESTS=OFF -DLIBXML2_WITH_PYTHON=OFF -DLIBXML2_WITH_ICONV=OFF -DLIBXML2_WITH_ICU=OFF -DLIBXML2_WITH_LZMA=OFF -DLIBXML2_WITH_MODULES=OFF
+ pkg-config --print-errors --static --exists libxml-2.0
+}
+
+build_lc3() {
+ fetch lc3; license lc3
+ meson_build -Dtools=false -Dpython=false
+ pkg-config --print-errors --static --exists lc3
+}
+
+build_qrencode() {
+ fetch qrencode; license qrencode
+ cmake_build . -DWITH_TOOLS=OFF -DWITH_TESTS=OFF -DWITHOUT_PNG=ON
+ pkg-config --print-errors --static --exists libqrencode
+}
+
+build_vidstab() {
+ fetch vidstab; license vidstab
+ cmake_build . -DUSE_OMP=OFF -DSSE2_FOUND=FALSE
+ pkg-config --print-errors --static --exists vidstab
+}
+
+build_xz() {
+ fetch xz; license xz
+ cmake_build . -DXZ_NLS=OFF -DXZ_ASM_I386=OFF -DXZ_TOOL_XZ=OFF -DXZ_TOOL_XZDEC=OFF -DXZ_TOOL_LZMADEC=OFF -DXZ_TOOL_LZMAINFO=OFF -DXZ_TOOL_SCRIPTS=OFF -DBUILD_TESTING=OFF
+ test -f "$P/lib/liblzma.a"
+ pkg-config --print-errors --static --exists liblzma
+}
+
+build_gme() {
+ fetch gme; license gme
+ cmake_build . -DGME_BUILD_SHARED=OFF -DGME_BUILD_STATIC=ON -DGME_BUILD_TESTING=OFF -DGME_BUILD_EXAMPLES=OFF -DGME_ZLIB=ON -DLIB_SUFFIX=
+ # Android uses libc++, supplied by the FFmpeg C++ link driver.
+ sed -i 's/-lstdc++\([[:space:]]\|$\)/\1/g' "$P/lib/pkgconfig/libgme.pc"
+ pkg-config --print-errors --static --exists libgme
+}
+
+build_ilbc() {
+ fetch ilbc; license ilbc
+ cmake_build .
+ test -f "$P/lib/libilbc.a"
+}
+
 register_stage openssl build_openssl
 register_stage ogg build_ogg
 register_stage opus build_opus
@@ -291,6 +336,13 @@ register_stage dav1d build_dav1d
 register_stage aom build_aom
 register_stage vpx build_vpx
 register_stage srt build_srt
+register_stage xml2 build_xml2
+register_stage lc3 build_lc3
+register_stage qrencode build_qrencode
+register_stage vidstab build_vidstab
+register_stage xz build_xz
+register_stage gme build_gme
+register_stage ilbc build_ilbc
 # Disable background Git maintenance (including submodules) while archiving clones.
 # This affects only source acquisition, not installed dependency contents, so keep
 # the common build fingerprint stable and reuse earlier valid checkpoints.

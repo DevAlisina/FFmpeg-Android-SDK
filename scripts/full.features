@@ -19,3 +19,10 @@
 --enable-libaom
 --enable-libvpx
 --enable-libsrt
+--enable-libxml2
+--enable-liblc3
+--enable-libqrencode
+--enable-libvidstab
+--enable-lzma
+--enable-libgme
+--enable-libilbc

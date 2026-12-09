@@ -18,3 +18,10 @@ dav1d https://code.videolan.org/videolan/dav1d.git 1.5.1
 aom https://aomedia.googlesource.com/aom v3.12.1
 vpx https://chromium.googlesource.com/webm/libvpx v1.15.2
 srt https://github.com/Haivision/srt.git v1.5.4
+xml2 https://github.com/GNOME/libxml2.git v2.14.6
+lc3 https://github.com/google/liblc3.git v1.1.3
+qrencode https://github.com/fukuchi/libqrencode.git v4.1.1
+vidstab https://github.com/georgmartius/vid.stab.git v1.1.1
+xz https://github.com/tukaani-project/xz.git v5.8.1
+gme https://github.com/libgme/game-music-emu.git 0.6.4
+ilbc https://github.com/TimothyGu/libilbc.git v3.0.4
