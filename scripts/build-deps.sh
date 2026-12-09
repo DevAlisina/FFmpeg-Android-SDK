@@ -41,7 +41,7 @@ license() {
  done
 }
 cmake_build() {
- cmake -S "${1}" -B _android -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-"$API" -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$P" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$P" -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF "${@:2}"
+ cmake -S "${1}" -B _android -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-"$API" -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$P" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$P" -DCMAKE_FIND_ROOT_PATH="$P;$TC/sysroot" -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF "${@:2}"
  cmake --build _android -j "$JOBS"
  cmake --install _android
 }
@@ -80,7 +80,11 @@ env CC=clang CXX=clang++ ./Configure "$ssl" -D__ANDROID_API__="$API" no-shared n
 make -j"$JOBS"; make install_sw
 fetch ogg; license ogg; cmake_build . -DBUILD_TESTING=OFF
 fetch opus; license opus; cmake_build . -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
-fetch vorbis; license vorbis; cmake_build . -DBUILD_TESTING=OFF
+fetch vorbis; license vorbis
+# FindOgg uses these cache variables; point directly at the target install.
+test -f "$P/lib/libogg.a"
+test -f "$P/include/ogg/ogg.h"
+cmake_build . -DBUILD_TESTING=OFF -DOGG_LIBRARY="$P/lib/libogg.a" -DOGG_INCLUDE_DIR="$P/include"
 fetch lame; license lame; auto_build --disable-frontend --disable-decoder
 fetch speex; license speex; auto_build --disable-binaries
 fetch soxr; license soxr; cmake_build . -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OPENMP=OFF
