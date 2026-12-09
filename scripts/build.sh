@@ -32,9 +32,9 @@ export PKG_CONFIG_LIBDIR=/nonexistent PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR="$
 args=(--prefix="$OUT" --target-os=android --arch="$arch" --cpu="$cpu" --enable-cross-compile
  --cc="$B/$triple$API-clang" --cxx="$B/$triple$API-clang++" --ar="$B/llvm-ar" --ranlib="$B/llvm-ranlib" --nm="$B/llvm-nm" --strip="$B/llvm-strip" --ld="$B/$triple$API-clang" --sysroot="$TC/sysroot"
  --enable-shared --disable-static --disable-programs --disable-doc --disable-debug --enable-pic --disable-autodetect --enable-network --enable-jni --enable-mediacodec --enable-zlib --extra-ldflags=-Wl,-z,max-page-size=16384)
-# 32-bit x86 assembly can emit absolute relocations rejected by Android LLD.
-# Keep C implementations and inline assembly; disable external NASM only on x86.
-if [[ $ABI == x86 ]]; then args+=(--disable-x86asm); fi
+# 32-bit x86 external and inline assembly can emit non-PIC relocations.
+# Use portable C paths for this ABI; keep assembly enabled on other ABIs.
+if [[ $ABI == x86 ]]; then args+=(--disable-asm); fi
 if [[ $API == 21 ]]; then args+=(--disable-indev=android_camera); else args+=(--enable-indev=android_camera); fi
 # Optional dependency prefix must contain target-built static PIC libraries.
 if [[ -n ${DEPS_PREFIX:-} ]]; then

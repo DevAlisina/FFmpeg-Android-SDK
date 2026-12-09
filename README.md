@@ -28,7 +28,7 @@ Set FFmpeg_DIR to the SDK's lib/cmake/FFmpeg directory and package the shared li
 
 GitHub Actions builds eight ABI/API combinations, validates ELF metadata and links a consumer smoke library. Each build uploads a native SDK archive; a second job assembles an AAR per API profile.
 
-The CI caches the NDK, release source archives, and C/C++ compiler objects using ccache, isolated by ABI and API. On 32-bit x86, external NASM optimizations are disabled to avoid non-PIC relocations; x86_64 and ARM retain their existing optimizations.
+The CI caches the NDK, release source archives, and C/C++ compiler objects using ccache, isolated by ABI and API. On 32-bit x86, external and inline assembly optimizations are disabled to avoid non-PIC relocations; x86_64 and ARM retain their existing optimizations.
 
 ## Dependencies
 
