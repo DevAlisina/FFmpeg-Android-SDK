@@ -1,0 +1,72 @@
+name: Build Android FFmpeg SDK
+on:
+  workflow_dispatch:
+    inputs:
+      ffmpeg_version:
+        description: FFmpeg release version
+        default: '9.1'
+        required: true
+        type: string
+      ffmpeg_sha256:
+        description: Optional trusted source SHA-256
+        required: false
+        type: string
+  push:
+    paths: ['scripts/**', 'cmake/**', 'tests/**', '.github/workflows/build.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86, x86_64]
+        api: [21, 24]
+    env:
+      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '9.1' }}
+      FFMPEG_SHA256: ${{ inputs.ffmpeg_sha256 || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm pkg-config make curl xz-utils cmake ninja-build
+          sdkmanager 'ndk;28.2.13676358'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Build and validate
+        run: bash scripts/build.sh '${{ matrix.abi }}' '${{ matrix.api }}'
+      - name: Link smoke test
+        run: |
+          cmake -S tests -B work/smoke -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-${{ matrix.api }} -DFFmpeg_DIR="$PWD/dist/api${{ matrix.api }}/${{ matrix.abi }}/lib/cmake/FFmpeg"
+          cmake --build work/smoke
+      - name: Package SDK
+        run: tar -czf ffmpeg-android-api${{ matrix.api }}-${{ matrix.abi }}.tar.gz -C dist/api${{ matrix.api }}/${{ matrix.abi }} .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-android-api${{ matrix.api }}-${{ matrix.abi }}
+          path: ffmpeg-android-api${{ matrix.api }}-${{ matrix.abi }}.tar.gz
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        api: [21, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ffmpeg-android-api${{ matrix.api }}-*
+          path: artifacts
+      - name: Assemble AAR
+        run: |
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            mkdir -p "sdk/$abi"
+            tar -xzf "artifacts/ffmpeg-android-api${{ matrix.api }}-$abi/ffmpeg-android-api${{ matrix.api }}-$abi.tar.gz" -C "sdk/$abi"
+          done
+          python3 scripts/package_aar.py sdk '${{ matrix.api }}' 'ffmpeg-android-api${{ matrix.api }}.aar'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-android-aar-api${{ matrix.api }}
+          path: ffmpeg-android-api${{ matrix.api }}.aar

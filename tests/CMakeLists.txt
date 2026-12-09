@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.18)
+project(ffmpeg_smoke C)
+find_package(FFmpeg CONFIG REQUIRED)
+add_library(smoke SHARED smoke.c)
+target_link_libraries(smoke PRIVATE FFmpeg::avcodec FFmpeg::avformat FFmpeg::avfilter FFmpeg::avdevice FFmpeg::swscale FFmpeg::swresample FFmpeg::avutil)
+target_link_options(smoke PRIVATE -Wl,--no-undefined)

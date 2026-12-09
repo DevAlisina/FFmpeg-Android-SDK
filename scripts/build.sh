@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ABI=${1:?ABI required}; API=${2:?API required}
+VERSION=${FFMPEG_VERSION:-9.1}
+[[ $VERSION =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || exit 2
+case "$API" in 21|24) ;; *) echo 'API must be 21 or 24' >&2; exit 2;; esac
+case "$ABI" in
+ arm64-v8a) arch=aarch64; triple=aarch64-linux-android; cpu=armv8-a;;
+ armeabi-v7a) arch=arm; triple=armv7a-linux-androideabi; cpu=armv7-a;;
+ x86) arch=x86; triple=i686-linux-android; cpu=i686;;
+ x86_64) arch=x86_64; triple=x86_64-linux-android; cpu=x86-64;;
+ *) echo 'Invalid ABI' >&2; exit 2;;
+esac
+NDK=${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME to NDK r28c}
+TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"; B="$TC/bin"
+[[ -x "$B/$triple$API-clang" ]] || { echo 'NDK compiler missing' >&2; exit 1; }
+WORK="$ROOT/work/$VERSION/$API/$ABI"; OUT="$ROOT/dist/api$API/$ABI"; mkdir -p "$WORK"; rm -rf "$OUT"; mkdir -p "$OUT"
+SRC="$WORK/ffmpeg-$VERSION"
+if [[ ! -f "$SRC/configure" ]]; then
+ curl --fail --location --retry 3 "https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz" -o "$WORK/source.tar.xz"
+ if [[ -n ${FFMPEG_SHA256:-} ]]; then echo "$FFMPEG_SHA256  $WORK/source.tar.xz" | sha256sum -c -; fi
+ tar -xJf "$WORK/source.tar.xz" -C "$WORK"
+fi
+if [[ -n ${FFMPEG_SHA256:-} ]]; then echo "$FFMPEG_SHA256  $WORK/source.tar.xz" | sha256sum -c -; fi
+rm -rf "$WORK/build"; mkdir -p "$WORK/build"; cd "$WORK/build"
+# Never allow host pkg-config dependencies into the Android build.
+export PKG_CONFIG_LIBDIR=/nonexistent PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR="$TC/sysroot"
+args=(--prefix="$OUT" --target-os=android --arch="$arch" --cpu="$cpu" --enable-cross-compile
+ --cc="$B/$triple$API-clang" --cxx="$B/$triple$API-clang++" --ar="$B/llvm-ar" --ranlib="$B/llvm-ranlib" --nm="$B/llvm-nm" --strip="$B/llvm-strip" --ld="$B/$triple$API-clang" --sysroot="$TC/sysroot"
+ --enable-shared --disable-static --disable-programs --disable-doc --disable-debug --enable-pic --disable-autodetect --enable-network --enable-jni --enable-mediacodec --enable-zlib --extra-ldflags=-Wl,-z,max-page-size=16384)
+if [[ $API == 21 ]]; then args+=(--disable-indev=android_camera); else args+=(--enable-indev=android_camera); fi
+# Optional dependency prefix must contain target-built static PIC libraries.
+if [[ -n ${DEPS_PREFIX:-} ]]; then
+ export PKG_CONFIG_LIBDIR="$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/share/pkgconfig" PKG_CONFIG_SYSROOT_DIR=
+ args+=(--pkg-config-flags=--static --extra-cflags="-I$DEPS_PREFIX/include" --extra-ldflags="-L$DEPS_PREFIX/lib -Wl,-z,max-page-size=16384")
+fi
+# Extra configure flags, one per line, no shell evaluation.
+if [[ -n ${FEATURES_FILE:-} ]]; then
+ while IFS= read -r line || [[ -n $line ]]; do [[ -z $line || $line == \#* ]] || args+=("$line"); done < "$FEATURES_FILE"
+fi
+"$SRC/configure" "${args[@]}"
+make -j"${JOBS:-$(nproc)}"
+make install
+mkdir -p "$OUT/licenses" "$OUT/build-info"
+cp "$SRC"/COPYING* "$OUT/licenses/"
+cp ffbuild/config.log ffbuild/config.mak config.h "$OUT/build-info/"
+printf '%s\n' "version=$VERSION" "abi=$ABI" "api=$API" > "$OUT/build-info/version.txt"
+mkdir -p "$OUT/lib/cmake/FFmpeg"; cp "$ROOT/cmake/FFmpegConfig.cmake" "$OUT/lib/cmake/FFmpeg/"
+python3 "$ROOT/scripts/validate.py" "$OUT" "$ABI" "$B/llvm-readelf"
