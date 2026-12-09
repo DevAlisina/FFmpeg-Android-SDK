@@ -29,3 +29,4 @@ vulkan_headers https://github.com/KhronosGroup/Vulkan-Headers.git v1.4.321
 spirv_headers https://github.com/KhronosGroup/SPIRV-Headers.git vulkan-sdk-1.4.321.0
 glslang https://github.com/KhronosGroup/glslang.git 15.4.0
 placebo https://github.com/haasn/libplacebo.git v7.351.0
+opencl_headers https://github.com/KhronosGroup/OpenCL-Headers.git v2025.07.22

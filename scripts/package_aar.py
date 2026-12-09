@@ -13,9 +13,12 @@ assert len(set(versions))==1
 runtime_present=[(r/'lib/libc++_shared.so').is_file() for r in roots.values()]
 assert all(runtime_present) or not any(runtime_present), 'Inconsistent C++ runtime across ABIs'
 stl='c++_shared' if all(runtime_present) else 'none'
+opencl_present=[(r/'include/CL/cl.h').is_file() for r in roots.values()]
+assert all(opencl_present) or not any(opencl_present), 'Inconsistent OpenCL profile across ABIs'
+optional_native = '<application><uses-native-library android:name="libOpenCL.so" android:required="false"/><uses-native-library android:name="libOpenCL-pixel.so" android:required="false"/></application>' if all(opencl_present) else ''
 with zipfile.ZipFile(a.output,'w',zipfile.ZIP_DEFLATED) as z:
     def put(name,obj): z.writestr(name,json.dumps(obj,indent=2))
-    z.writestr('AndroidManifest.xml',f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.ffmpeg.android.nativeapi{a.api}"><uses-sdk android:minSdkVersion="{a.api}"/></manifest>')
+    z.writestr('AndroidManifest.xml',f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.ffmpeg.android.nativeapi{a.api}"><uses-sdk android:minSdkVersion="{a.api}"/>{optional_native}</manifest>')
     b=io.BytesIO()
     with zipfile.ZipFile(b,'w'): pass
     z.writestr('classes.jar',b.getvalue())

@@ -78,6 +78,28 @@ PY
   rm -f x265-probe.c x265-probe.o x265-probe
  fi
 fi
+# OpenCL forwarding glue is rebuilt outside dependency checkpoints.
+OPENCL=0
+if [[ ${BUILD_EXTERNAL_DEPS:-1} == 1 && ${ENABLE_OPENCL:-1} == 1 ]]; then
+ OPENCL=1
+ python3 "$ROOT/scripts/generate_opencl.py" "$DEPS_PREFIX/include/CL/cl.h" opencl-dispatch.c
+ bash "$ROOT/scripts/test_opencl.sh" "$DEPS_PREFIX/include"
+ "$B/$triple$API-clang" -O2 -fPIC -fvisibility=hidden -I"$DEPS_PREFIX/include" -c opencl-dispatch.c -o opencl-dispatch.o
+ "$B/llvm-ar" rcs "$DEPS_PREFIX/lib/libOpenCL.a" opencl-dispatch.o
+ cat > "$DEPS_PREFIX/lib/pkgconfig/OpenCL.pc" <<EOF
+prefix=$DEPS_PREFIX
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+Name: OpenCL
+Description: Optional Android vendor OpenCL dispatch
+Version: 3.0
+Libs: -L\${libdir} -lOpenCL -ldl
+Cflags: -I\${includedir}
+EOF
+ args+=(--enable-opencl)
+else
+ args+=(--disable-opencl)
+fi
 # GPU profile is available only with the extended dependencies on API 24.
 GPU=0
 if [[ "$API" == 24 && ${BUILD_EXTERNAL_DEPS:-1} == 1 && ${ENABLE_GPU:-1} == 1 ]]; then
@@ -126,6 +148,11 @@ if [[ "$GPU" == 1 ]]; then
   grep -Eq "^#define CONFIG_${feature} 1$" config.h config_components.h || { echo "Requested GPU feature missing: $feature" >&2; exit 1; }
  done
 fi
+if [[ "$OPENCL" == 1 ]]; then
+ for feature in OPENCL SCALE_FILTER OVERLAY_OPENCL_FILTER TONEMAP_OPENCL_FILTER UNSHARP_OPENCL_FILTER; do
+  grep -Eq "^#define CONFIG_${feature} 1$" config.h config_components.h || { echo "Requested OpenCL feature missing: $feature" >&2; exit 1; }
+ done
+fi
 make -j"${JOBS:-$(nproc)}"
 make install
 mkdir -p "$OUT/licenses" "$OUT/build-info"
@@ -144,7 +171,11 @@ if [[ -n ${DEPS_PREFIX:-} ]]; then
  cp -R "$DEPS_PREFIX/share/licenses/." "$OUT/licenses/"
  cp "$DEPS_PREFIX/source-revisions.txt" "$OUT/build-info/"
 fi
-cp ffbuild/config.log ffbuild/config.mak config.h "$OUT/build-info/"
+if [[ "$OPENCL" == 1 ]]; then
+ # Public FFmpeg hwcontext_opencl.h includes these headers.
+ cp -R "$DEPS_PREFIX/include/CL" "$OUT/include/"
+fi
+cp ffbuild/config.log ffbuild/config.mak config.h config_components.h "$OUT/build-info/"
 printf '%s\n' "version=$VERSION" "abi=$ABI" "api=$API" > "$OUT/build-info/version.txt"
 mkdir -p "$OUT/lib/cmake/FFmpeg"; cp "$ROOT/cmake/FFmpegConfig.cmake" "$OUT/lib/cmake/FFmpeg/"
 python3 "$ROOT/scripts/validate.py" "$OUT" "$ABI" "$B/llvm-readelf"

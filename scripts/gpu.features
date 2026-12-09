@@ -1,4 +1,3 @@
 --enable-vulkan
 --disable-vulkan-static
 --enable-libplacebo
---disable-opencl

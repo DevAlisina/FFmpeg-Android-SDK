@@ -386,6 +386,12 @@ PY
  "$CXX" _android/placebo-probe.o "${pl_libs[@]}" -lm -o _android/placebo-probe
 }
 
+build_opencl_headers() {
+ fetch opencl_headers; license opencl_headers
+ cmake_build . -DBUILD_TESTING=OFF -DOPENCL_HEADERS_BUILD_TESTING=OFF -DOPENCL_HEADERS_BUILD_CXX_TESTS=OFF
+ test -f "$P/include/CL/cl.h"
+}
+
 register_stage openssl build_openssl
 register_stage ogg build_ogg
 register_stage opus build_opus
@@ -424,6 +430,10 @@ if [[ "$API" == 24 && ${ENABLE_GPU:-1} == 1 ]]; then
  register_stage spirv_headers build_spirv_headers
  register_stage glslang build_glslang
  register_stage placebo build_placebo
+fi
+# OpenCL is independent of Vulkan and available for both API profiles.
+if [[ ${ENABLE_OPENCL:-1} == 1 ]]; then
+ register_stage opencl_headers build_opencl_headers
 fi
 # Disable background Git maintenance (including submodules) while archiving clones.
 # This affects only source acquisition, not installed dependency contents, so keep
