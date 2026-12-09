@@ -58,10 +58,24 @@ runtime = re.compile(r'(?:-l(?:stdc\+\+|c\+\+(?:_static|_shared)?|c\+\+abi|unwin
 for i, line in enumerate(lines):
     if line.startswith("Libs.private:"):
         libs = line.split(":", 1)[1].split()
-        lines[i] = "Libs.private: " + " ".join(x for x in libs if not runtime.fullmatch(x))
+        # x265 prepends -l to CMake implicit linker flags, including
+        # the NDK's -l:libunwind.a. Normalize the duplicated prefix.
+        libs = [re.sub(r"^-l(?=-l:)", "", x) for x in libs]
+        # Exact-filename runtime flags are also supplied by the C++ driver.
+        libs = [x for x in libs if not runtime.fullmatch(x) and
+                not (x.startswith("-l:") and runtime.fullmatch(x[3:]))]
+        lines[i] = "Libs.private: " + " ".join(libs)
 p.write_text("\n".join(lines) + "\n")
 PY
+  # Fail early with the actual linker diagnostic rather than FFmpeg's
+  # generic "not found" message. Use a C object and the target C++ driver.
   pkg-config --print-errors --static --cflags --libs x265
+  read -r -a x265_cflags <<< "$(pkg-config --static --cflags x265)"
+  read -r -a x265_libs <<< "$(pkg-config --static --libs x265)"
+  printf '%s\n' '#include <x265.h>' 'int main(void) { return x265_api_get(0) == 0; }' > x265-probe.c
+  "$B/$triple$API-clang" "${x265_cflags[@]}" -c x265-probe.c -o x265-probe.o
+  "$B/$triple$API-clang++" -static-libstdc++ x265-probe.o "${x265_libs[@]}" -lm -o x265-probe
+  rm -f x265-probe.c x265-probe.o x265-probe
  fi
 fi
 # Extra configure flags, one per line, no shell evaluation.
