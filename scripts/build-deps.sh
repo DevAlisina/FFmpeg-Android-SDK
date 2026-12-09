@@ -20,6 +20,18 @@ export PKG_CONFIG_LIBDIR="$P/lib/pkgconfig:$P/share/pkgconfig" PKG_CONFIG_PATH= 
 export ANDROID_NDK_ROOT="$NDK"
 if [[ -f "$P/.complete" ]] && cmp -s "$P/.complete" "$ROOT/scripts/dependencies.lock"; then exit 0; fi
 rm -rf "$P"; mkdir -p "$P/lib/pkgconfig" "$P/share/licenses"
+# Android supplies zlib in its public NDK sysroot, but not necessarily a .pc file.
+# FreeType exposes zlib in Requires.private, so static consumers need this metadata.
+cat > "$P/lib/pkgconfig/zlib.pc" <<EOF
+prefix=$TC/sysroot/usr
+includedir=\${prefix}/include
+libdir=\${prefix}/lib
+Name: zlib
+Description: Android NDK system zlib
+Version: 1.3.0.1
+Libs: -lz
+Cflags:
+EOF
 # Sources are version-pinned; a failed dependency must stop the build.
 source_repo() {
  local name=$1 url=$2 ref=$3
@@ -73,6 +85,7 @@ cpu = '$cpu'
 endian = 'little'
 [properties]
 needs_exe_wrapper = true
+pkg_config_libdir = ['$P/lib/pkgconfig', '$P/share/pkgconfig']
 [built-in options]
 c_args = ['-O3', '-fPIC', '-I$P/include']
 cpp_args = ['-O3', '-fPIC', '-I$P/include']
@@ -99,6 +112,9 @@ fetch speex; license speex; auto_build --disable-binaries
 fetch soxr; license soxr; cmake_build . -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OPENMP=OFF
 fetch freetype; license freetype; cmake_build . -DFT_DISABLE_HARFBUZZ=TRUE -DFT_DISABLE_BZIP2=TRUE -DFT_DISABLE_BROTLI=TRUE -DFT_DISABLE_PNG=TRUE -DFT_DISABLE_ZLIB=FALSE
 fetch fribidi; license fribidi; meson_build -Ddocs=false -Dtests=false -Dbin=false
+test -f "$P/lib/libfreetype.a"
+test -f "$P/lib/pkgconfig/freetype2.pc"
+pkg-config --print-errors --static --cflags --libs freetype2
 fetch harfbuzz; license harfbuzz; meson_build -Dtests=disabled -Ddocs=disabled -Dutilities=disabled -Dglib=disabled -Dgobject=disabled -Dicu=disabled -Dfreetype=enabled
 fetch libass; license libass; auto_build --disable-fontconfig
 fetch webp; license webp; cmake_build . -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF
