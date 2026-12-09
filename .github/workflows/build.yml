@@ -18,7 +18,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -46,10 +46,15 @@ jobs:
           key: ccache-r28c-${{ matrix.abi }}-${{ matrix.api }}-${{ env.FFMPEG_VERSION }}-${{ hashFiles('scripts/build.sh') }}-${{ github.run_id }}
           restore-keys: |
             ccache-r28c-${{ matrix.abi }}-${{ matrix.api }}-${{ env.FFMPEG_VERSION }}-
+      - name: Restore dependency prefix
+        uses: actions/cache@v4
+        with:
+          path: work/deps/${{ matrix.api }}/${{ matrix.abi }}/prefix
+          key: deps-r28c-${{ matrix.api }}-${{ matrix.abi }}-${{ hashFiles('scripts/build-deps.sh', 'scripts/dependencies.lock') }}
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm pkg-config make curl xz-utils cmake ninja-build ccache
+          sudo apt-get install -y nasm pkg-config make curl xz-utils cmake ninja-build ccache meson autoconf automake libtool gettext git perl python3 python3-jinja2
           sudo apt-get install -y unzip
           ndk_dir="$RUNNER_TEMP/android-ndk-r28c"
           if [[ ! -x "$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]]; then

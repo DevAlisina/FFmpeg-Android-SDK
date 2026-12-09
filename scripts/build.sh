@@ -36,10 +36,15 @@ args=(--prefix="$OUT" --target-os=android --arch="$arch" --cpu="$cpu" --enable-c
 # Use portable C paths for this ABI; keep assembly enabled on other ABIs.
 if [[ $ABI == x86 ]]; then args+=(--disable-asm); fi
 if [[ $API == 21 ]]; then args+=(--disable-indev=android_camera); else args+=(--enable-indev=android_camera); fi
-# Optional dependency prefix must contain target-built static PIC libraries.
+if [[ ${BUILD_EXTERNAL_DEPS:-1} == 1 ]]; then
+ bash "$ROOT/scripts/build-deps.sh" "$ABI" "$API"
+ DEPS_PREFIX="$ROOT/work/deps/$API/$ABI/prefix"
+ FEATURES_FILE="$ROOT/scripts/full.features"
+fi
+# Target-built static PIC libraries.
 if [[ -n ${DEPS_PREFIX:-} ]]; then
  export PKG_CONFIG_LIBDIR="$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/share/pkgconfig" PKG_CONFIG_SYSROOT_DIR=
- args+=(--pkg-config-flags=--static --extra-cflags="-I$DEPS_PREFIX/include" --extra-ldflags="-L$DEPS_PREFIX/lib -Wl,-z,max-page-size=16384")
+ args+=(--pkg-config-flags=--static --extra-cflags="-I$DEPS_PREFIX/include" --extra-ldflags="-L$DEPS_PREFIX/lib -Wl,-z,max-page-size=16384" --extra-libs="-lc++_static -lc++abi -lm")
 fi
 # Extra configure flags, one per line, no shell evaluation.
 if [[ -n ${FEATURES_FILE:-} ]]; then
@@ -54,6 +59,10 @@ make -j"${JOBS:-$(nproc)}"
 make install
 mkdir -p "$OUT/licenses" "$OUT/build-info"
 cp "$SRC"/COPYING* "$OUT/licenses/"
+if [[ -n ${DEPS_PREFIX:-} ]]; then
+ cp -R "$DEPS_PREFIX/share/licenses/." "$OUT/licenses/"
+ cp "$DEPS_PREFIX/source-revisions.txt" "$OUT/build-info/"
+fi
 cp ffbuild/config.log ffbuild/config.mak config.h "$OUT/build-info/"
 printf '%s\n' "version=$VERSION" "abi=$ABI" "api=$API" > "$OUT/build-info/version.txt"
 mkdir -p "$OUT/lib/cmake/FFmpeg"; cp "$ROOT/cmake/FFmpegConfig.cmake" "$OUT/lib/cmake/FFmpeg/"

@@ -20,6 +20,7 @@ for lib in libs:
     assert re.search(r'\(SONAME\).*\[lib'+lib+r'\.so\]',dyn), dyn
     needed = re.findall(r'\(NEEDED\).*?\[(.*?)\]',dyn)
     for dep in needed:
+        assert dep in {'libc.so','libm.so','libdl.so','liblog.so','libandroid.so','libmediandk.so','libcamera2ndk.so','libz.so','libatomic.so','libjnigraphics.so','libEGL.so','libGLESv2.so','libvulkan.so','libOpenSLES.so'} or (root/'lib'/dep).is_file(), ('Unpackaged runtime dependency',dep)
         assert not re.search(r'\.so\.\d',dep), dep
         if dep.startswith(tuple('lib'+n+'.' for n in libs)):
             assert (root/'lib'/dep).is_file(), dep

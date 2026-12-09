@@ -6,7 +6,7 @@ FFmpeg shared libraries for Android with CMake and AAR/Prefab integration. Defau
 
 Four ABIs: arm64-v8a, armeabi-v7a, x86, x86_64. API profiles: 21 and 24. Both request MediaCodec and JNI; API 24 adds Android camera input.
 
-Install the Linux x86_64 Android NDK, make, curl, xz, nasm, pkg-config, Python 3 and CMake.
+Install the Linux x86_64 Android NDK, make, curl, xz, nasm, pkg-config, Python 3, CMake, Ninja, Meson, Git, Perl, Autoconf, Automake, Libtool and gettext.
 
 ```sh
 export ANDROID_NDK_HOME=/path/to/ndk/28.2.13676358
@@ -32,4 +32,4 @@ The CI caches the NDK, release source archives, and C/C++ compiler objects using
 
 ## Dependencies
 
-The baseline enables built-in codecs, formats, filters, network support and zlib. Use DEPS_PREFIX and FEATURES_FILE to add target-built external libraries and configure flags. External TLS, subtitle rendering and codec dependencies are not bundled yet. Include applicable license notices and corresponding source when distributing binaries.
+The default build requests the external codecs, TLS, SRT, subtitle rendering and image libraries listed in scripts/full.features. Dependencies are built as static PIC libraries and linked into the seven FFmpeg shared objects. The dependency prefix is cached per ABI/API and build recipe. Set BUILD_EXTERNAL_DEPS=0 to troubleshoot the upstream-only configuration locally; CI always builds the extended SDK. GPU backends and additional dependencies are tracked for subsequent integration. Source revisions and dependency notices are included in the SDK.

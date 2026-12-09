@@ -27,5 +27,5 @@ with zipfile.ZipFile(a.output,'w',zipfile.ZIP_DEFLATED) as z:
             z.write(lib,f'{d}/{lib.name}'); z.write(lib,f'jni/{abi}/{lib.name}')
             for h in (r/'include').rglob('*.h'):
                 z.write(h,f'{d}/include/{h.relative_to(r/"include")}')
-    for f in (roots[abis[0]]/'licenses').glob('*'):
-        z.write(f,f'META-INF/ffmpeg/{f.name}')
+    for f in (roots[abis[0]]/'licenses').rglob('*'):
+        if f.is_file(): z.write(f,f'META-INF/ffmpeg/{f.relative_to(roots[abis[0]]/"licenses")}')
