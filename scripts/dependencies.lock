@@ -2,7 +2,7 @@ openssl https://github.com/openssl/openssl.git openssl-3.5.4
 ogg https://github.com/xiph/ogg.git v1.3.6
 opus https://github.com/xiph/opus.git v1.5.2
 vorbis https://github.com/xiph/vorbis.git v1.3.7
-lame https://github.com/rbrito/lame.git RELEASE__3_100
+lame https://download.videolan.org/pub/contrib/lame/lame-3.100.tar.gz ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
 speex https://github.com/xiph/speex.git Speex-1.2.1
 soxr https://github.com/chirlu/soxr.git 0.1.3
 freetype https://gitlab.freedesktop.org/freetype/freetype.git VER-2-13-3

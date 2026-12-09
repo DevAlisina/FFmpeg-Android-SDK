@@ -31,7 +31,16 @@ source_repo() {
 fetch() {
  local name=$1 url ref
  read -r _ url ref < <(awk -v n="$name" '$1==n {print; exit}' "$ROOT/scripts/dependencies.lock")
- source_repo "$name" "$url" "$ref"
+ if [[ "$url" == *.tar.gz ]]; then
+  rm -rf "$S/$name"; mkdir -p "$S/$name"
+  curl --fail --location --retry 3 "$url" -o "$S/$name.tar.gz"
+  printf "%s  %s\n" "$ref" "$S/$name.tar.gz" | sha256sum -c -
+  tar -xzf "$S/$name.tar.gz" --strip-components=1 -C "$S/$name"
+  cd "$S/$name"
+  printf "%s %s %s\n" "$name" "$url" "$ref" >> "$P/source-revisions.txt"
+ else
+  source_repo "$name" "$url" "$ref"
+ fi
 }
 license() {
  local name=$1 f
