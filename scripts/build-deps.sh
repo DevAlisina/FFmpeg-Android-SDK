@@ -251,9 +251,13 @@ build_aom() {
 
 build_vpx() {
  fetch vpx; license vpx
- # Use the NDK Clang explicitly; avoid legacy GCC toolchain discovery.
- vpxflags=(); [[ "$ABI" != x86 ]] || vpxflags+=(--disable-asm)
- ./configure --target=generic-gnu --prefix="$P" --enable-pic --disable-shared --enable-static --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-webm-io --disable-libyuv "${vpxflags[@]}"
+ # generic-gnu uses portable C and does not accept --disable-asm.
+ # Its default linker is host gcc even when CC points at Android Clang.
+ env CC="$CC" CXX="$CXX" LD="$CC" AR="$AR" AS="$CC" STRIP="$STRIP" \
+  ./configure --target=generic-gnu --prefix="$P" --enable-pic --disable-shared --enable-static --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-webm-io --disable-libyuv || {
+   [[ ! -f config.log ]] || tail -n 120 config.log >&2
+   return 1
+  }
  make -j"$JOBS"; make install
 }
 

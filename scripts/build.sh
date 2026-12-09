@@ -44,7 +44,25 @@ fi
 # Target-built static PIC libraries.
 if [[ -n ${DEPS_PREFIX:-} ]]; then
  export PKG_CONFIG_LIBDIR="$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/share/pkgconfig" PKG_CONFIG_SYSROOT_DIR=
- args+=(--pkg-config-flags=--static --extra-cflags="-I$DEPS_PREFIX/include" --extra-ldflags="-L$DEPS_PREFIX/lib -Wl,-z,max-page-size=16384" --extra-libs="-lc++_static -lc++abi -lm")
+ # Link using the NDK C++ driver so the correct ABI-specific static runtime
+ # and unwinder are selected automatically, including during configure probes.
+ args+=(--ld="$B/$triple$API-clang++" --pkg-config-flags=--static --extra-cflags="-I$DEPS_PREFIX/include" --extra-ldflags="-L$DEPS_PREFIX/lib -Wl,-z,max-page-size=16384 -static-libstdc++" --extra-libs="-lm")
+ if [[ -f "$DEPS_PREFIX/lib/pkgconfig/x265.pc" ]]; then
+  # CMake may emit host-style runtime names or absolute implicit library paths.
+  # The NDK C++ driver supplies these itself. Preserve other private libraries.
+  python3 - "$DEPS_PREFIX/lib/pkgconfig/x265.pc" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+lines = p.read_text().splitlines()
+runtime = re.compile(r'(?:-l(?:stdc\+\+|c\+\+(?:_static|_shared)?|c\+\+abi|unwind|gcc(?:_s)?|atomic|rt|pthread)|(?:/[^\s]+/)?lib(?:c\+\+(?:_static|_shared)?|c\+\+abi|unwind|stdc\+\+|gcc(?:_s)?|atomic|rt|pthread)\.(?:a|so)(?:\.\d+)*)')
+for i, line in enumerate(lines):
+    if line.startswith("Libs.private:"):
+        libs = line.split(":", 1)[1].split()
+        lines[i] = "Libs.private: " + " ".join(x for x in libs if not runtime.fullmatch(x))
+p.write_text("\n".join(lines) + "\n")
+PY
+  pkg-config --print-errors --static --cflags --libs x265
+ fi
 fi
 # Extra configure flags, one per line, no shell evaluation.
 if [[ -n ${FEATURES_FILE:-} ]]; then
@@ -54,7 +72,10 @@ if [[ ${USE_CCACHE:-0} == 1 ]]; then
  command -v ccache >/dev/null
  args+=(--cc="ccache $B/$triple$API-clang" --cxx="ccache $B/$triple$API-clang++")
 fi
-"$SRC/configure" "${args[@]}"
+"$SRC/configure" "${args[@]}" || {
+ [[ ! -f ffbuild/config.log ]] || tail -n 160 ffbuild/config.log >&2
+ exit 1
+}
 make -j"${JOBS:-$(nproc)}"
 make install
 mkdir -p "$OUT/licenses" "$OUT/build-info"

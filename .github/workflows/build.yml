@@ -74,6 +74,16 @@ jobs:
           CCACHE_BASEDIR: ${{ github.workspace }}
           CCACHE_COMPILERCHECK: content
         run: bash scripts/build.sh '${{ matrix.abi }}' '${{ matrix.api }}'
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-api${{ matrix.api }}-${{ matrix.abi }}
+          path: |
+            work/${{ env.FFMPEG_VERSION }}/${{ matrix.api }}/${{ matrix.abi }}/build/ffbuild/config.log
+            work/deps/${{ matrix.api }}/${{ matrix.abi }}/src/**/config.log
+            work/deps/${{ matrix.api }}/${{ matrix.abi }}/prefix/lib/pkgconfig/*.pc
+          if-no-files-found: ignore
       - name: Save dependency checkpoints and sources
         if: ${{ always() && !cancelled() }}
         uses: actions/cache/save@v4
