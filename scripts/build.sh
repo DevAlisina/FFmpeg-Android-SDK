@@ -44,9 +44,9 @@ fi
 # Target-built static PIC libraries.
 if [[ -n ${DEPS_PREFIX:-} ]]; then
  export PKG_CONFIG_LIBDIR="$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/share/pkgconfig" PKG_CONFIG_SYSROOT_DIR=
- # Link using the NDK C++ driver so the correct ABI-specific static runtime
- # and unwinder are selected automatically, including during configure probes.
- args+=(--ld="$B/$triple$API-clang++" --pkg-config-flags=--static --extra-cflags="-I$DEPS_PREFIX/include" --extra-ldflags="-L$DEPS_PREFIX/lib -Wl,-z,max-page-size=16384 -static-libstdc++" --extra-libs="-lm")
+ # Use one NDK shared C++ runtime across the FFmpeg shared libraries.
+ # Package it explicitly rather than embedding separate STL copies in each DSO.
+ args+=(--ld="$B/$triple$API-clang++" --pkg-config-flags=--static --extra-cflags="-I$DEPS_PREFIX/include" --extra-ldflags="-L$DEPS_PREFIX/lib -Wl,-z,max-page-size=16384" --extra-libs="-lm")
  if [[ -f "$DEPS_PREFIX/lib/pkgconfig/x265.pc" ]]; then
   # CMake may emit host-style runtime names or absolute implicit library paths.
   # The NDK C++ driver supplies these itself. Preserve other private libraries.
@@ -74,7 +74,7 @@ PY
   read -r -a x265_libs <<< "$(pkg-config --static --libs x265)"
   printf '%s\n' '#include <x265.h>' 'int main(void) { return x265_api_get(0) == 0; }' > x265-probe.c
   "$B/$triple$API-clang" "${x265_cflags[@]}" -c x265-probe.c -o x265-probe.o
-  "$B/$triple$API-clang++" -static-libstdc++ x265-probe.o "${x265_libs[@]}" -lm -o x265-probe
+  "$B/$triple$API-clang++" x265-probe.o "${x265_libs[@]}" -lm -o x265-probe
   rm -f x265-probe.c x265-probe.o x265-probe
  fi
 fi
@@ -93,6 +93,16 @@ fi
 make -j"${JOBS:-$(nproc)}"
 make install
 mkdir -p "$OUT/licenses" "$OUT/build-info"
+if [[ -n ${DEPS_PREFIX:-} ]]; then
+ # NDK's compiler resolves the correct runtime for this target ABI.
+ runtime=$("$B/$triple$API-clang++" -print-file-name=libc++_shared.so)
+ test -f "$runtime"
+ cp -L "$runtime" "$OUT/lib/libc++_shared.so"
+ mkdir -p "$OUT/licenses/android-ndk"
+ for notice in "$NDK/NOTICE" "$NDK/NOTICE.toolchain"; do
+  [[ ! -f "$notice" ]] || cp "$notice" "$OUT/licenses/android-ndk/"
+ done
+fi
 cp "$SRC"/COPYING* "$OUT/licenses/"
 if [[ -n ${DEPS_PREFIX:-} ]]; then
  cp -R "$DEPS_PREFIX/share/licenses/." "$OUT/licenses/"

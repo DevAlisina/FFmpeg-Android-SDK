@@ -11,13 +11,14 @@ if version == '9.1':
         if not header.exists():
             header = header.with_name('version.h')
         assert re.search(r'^\s*#\s*define\s+LIB'+lib.upper()+r'_VERSION_MAJOR\s+'+str(major)+r'\b', header.read_text(), re.M), header
-for lib in libs:
+runtime = root/'lib/libc++_shared.so'
+for lib in libs + (['c++_shared'] if runtime.is_file() else []):
     path = root / 'lib' / f'lib{lib}.so'
     assert path.is_file(), path
     header = subprocess.check_output([readelf,'-h',str(path)],text=True)
     assert re.search(r'Machine:\s*'+re.escape(expected)+r'\s*$',header,re.M), header
     dyn = subprocess.check_output([readelf,'-d',str(path)],text=True)
-    assert re.search(r'\(SONAME\).*\[lib'+lib+r'\.so\]',dyn), dyn
+    assert re.search(r'\(SONAME\).*\[lib'+re.escape(lib)+r'\.so\]',dyn), dyn
     needed = re.findall(r'\(NEEDED\).*?\[(.*?)\]',dyn)
     for dep in needed:
         assert dep in {'libc.so','libm.so','libdl.so','liblog.so','libandroid.so','libmediandk.so','libcamera2ndk.so','libz.so','libatomic.so','libjnigraphics.so','libEGL.so','libGLESv2.so','libvulkan.so','libOpenSLES.so'} or (root/'lib'/dep).is_file(), ('Unpackaged runtime dependency',dep)

@@ -275,6 +275,12 @@ register_stage soxr build_soxr
 register_stage freetype build_freetype
 register_stage fribidi build_fribidi
 register_stage harfbuzz build_harfbuzz
+# Only invalidate the x86 checkpoint chain: other ABIs keep their recipe.
+if [[ "$ABI" == x86 ]]; then
+ build_libass() {
+  fetch libass; license libass; auto_build --disable-fontconfig --disable-require-system-font-provider --disable-asm
+ }
+fi
 register_stage libass build_libass
 register_stage webp build_webp
 register_stage openjpeg build_openjpeg
